@@ -1,0 +1,14 @@
+# 依赖在 GitHub Actions 里用 npm ci 重建，不提交
+vendor/node_modules/
+node_modules/
+
+# 本地构建产物（Actions 每次重新生成）
+dist/
+out/
+
+# 上游源码打包时的临时副本
+vendor/.boot-build/
+
+# 备份/临时文件
+*.bak_*
+*.bak
