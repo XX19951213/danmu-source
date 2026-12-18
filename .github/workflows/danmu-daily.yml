@@ -1,15 +1,14 @@
 name: 每日打包弹幕引擎
 
-# 每天自动把 danmu_api 源码打包成「库形态 + 压缩」的 danmu-engine.cjs，
-# 并生成 .md5 JSON，发布到本仓库的 latest Release。
-# 插件「Git 打包地址」填本仓库 releases/download/latest/danmu-engine.cjs 即可，
+# 自动跟随上游：每天拉取 huangxd-/danmu_api 最新源码，与仓库当前内容做指纹比对，
+# 有变化才构建发布；没变化当天直接跳过（公开仓库 Actions 免费，跳过只为清爽）。
+# 插件「Git 打包地址」填 releases/download/latest/danmu-engine.cjs，
 # .md5 地址插件会自动在后面加 .md5，不用填。
 
 on:
   schedule:
-    # UTC 00:00 = 北京时间 08:00，每天一次
-    - cron: '0 0 * * *'
-  workflow_dispatch: #  also allow manual trigger
+    - cron: '0 0 * * *' # UTC 00:00 = 北京时间 08:00
+  workflow_dispatch: # 允许手动触发
 
 permissions:
   contents: write # 创建/更新 Release 需要写权限；用仓库自带 GITHUB_TOKEN，无需账号密码
@@ -26,21 +25,50 @@ jobs:
         with:
           node-version: '20'
 
+      - name: 同步上游 danmu_api
+        id: sync
+        run: |
+          git clone --depth 1 https://github.com/huangxd-/danmu_api.git /tmp/upstream
+          UP_SHA=$(git -C /tmp/upstream rev-parse --short HEAD)
+          rsync -a --delete --exclude='.git' /tmp/upstream/ vendor/danmu_api/
+          echo "upstream_sha=$UP_SHA" >> "$GITHUB_OUTPUT"
+          echo "上游最新提交: $UP_SHA"
+
+      - name: 门禁 - 源码无变化则跳过
+        id: gate
+        run: |
+          HASH=$(find tools/build-lmentor-boot.js vendor/package.json vendor/package-lock.json vendor/danmu_api -type f -print0 | sort -z | xargs -0 sha1sum | sha1sum | awk '{print $1}')
+          echo "content_hash=$HASH" >> "$GITHUB_OUTPUT"
+          LAST=""
+          if [ -f build_state.json ]; then
+            LAST=$(python3 -c "import json;print(json.load(open('build_state.json')).get('content_hash',''))" 2>/dev/null || echo "")
+          fi
+          if [ "$LAST" = "$HASH" ]; then
+            echo "源码指纹未变化（上游无更新），今天跳过构建"
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          else
+            echo "源码有变化（上次构建指纹: ${LAST:-无}），开始构建"
+          fi
+
       - name: 安装依赖
+        if: env.SKIP != 'true'
         working-directory: vendor
         # danmu_api 的 postinstall 依赖本地缺失的 scripts/patch-ass.js，跳过脚本
         run: npm ci --ignore-scripts
 
       - name: 打包压缩引擎（含 md5）
+        if: env.SKIP != 'true'
         run: node tools/build-lmentor-boot.js
 
       - name: 校验产物
+        if: env.SKIP != 'true'
         run: |
           test -s dist/danmu-engine.cjs
           test -s dist/danmu-engine.cjs.md5
           node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync('dist/danmu-engine.cjs.md5','utf8'));const code=fs.readFileSync('dist/danmu-engine.cjs','utf8');if(!m.md5||!m.version||code.indexOf('startDanmuApiServer:()=>')<0)process.exit(1);console.log('md5='+m.md5+' version='+m.version)"
 
       - name: 发布到 latest Release
+        if: env.SKIP != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -50,3 +78,44 @@ jobs:
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 记录构建状态
+        if: env.SKIP != 'true'
+        env:
+          CONTENT_HASH: ${{ steps.gate.outputs.content_hash }}
+          UP_SHA: ${{ steps.sync.outputs.upstream_sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          state = {}
+          if os.path.exists('build_state.json'):
+              try:
+                  state = json.load(open('build_state.json'))
+              except Exception:
+                  state = {}
+          md5info = json.load(open('dist/danmu-engine.cjs.md5'))
+          state.update({
+              'content_hash': os.environ['CONTENT_HASH'],
+              'upstream_sha': os.environ['UP_SHA'],
+              'version': md5info['version'],
+              'md5': md5info['md5'],
+              'builtAt': md5info['builtAt'],
+          })
+          with open('build_state.json', 'w') as f:
+              json.dump(state, f, ensure_ascii=False, indent=1)
+          print('状态已写入:', state)
+          PY
+
+      - name: 提交状态与源码同步
+        if: env.SKIP != 'true'
+        run: |
+          git config user.name "XX19951213"
+          git config user.email "XX19951213@users.noreply.github.com"
+          git add -A build_state.json vendor/danmu_api
+          if git diff --cached --quiet; then
+            echo "无变化可提交"
+          else
+            git commit -m "chore: 同步上游 danmu_api ${{ steps.sync.outputs.upstream_sha }} 并重新打包 [skip ci]"
+            git pull --rebase origin main || true
+            git push
+          fi
