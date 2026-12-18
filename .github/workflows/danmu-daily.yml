@@ -30,7 +30,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/huangxd-/danmu_api.git /tmp/upstream
           UP_SHA=$(git -C /tmp/upstream rev-parse --short HEAD)
-          rsync -a --delete --exclude='.git' /tmp/upstream/ vendor/danmu_api/
+          rsync -a --delete --exclude='.git' /tmp/upstream/danmu_api/ vendor/danmu_api/
           echo "upstream_sha=$UP_SHA" >> "$GITHUB_OUTPUT"
           echo "上游最新提交: $UP_SHA"
 
