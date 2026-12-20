@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * 把上游 danmu_api 源码打包成「lmentor BOOT 契约」的 CJS 段。
+ * 把上游 danmu_api 源码打包成「宿主 BOOT 契约」的 CJS 段。
  *
- * 上游源码本身是 ESM 且有 top-level await + 自启动，不能直接塞进 lmentor 的
+ * 上游源码本身是 ESM 且有 top-level await + 自启动，不能直接塞进宿主的
  * globalThis.__danmuApiV2_BOOT = function(require,module,exports,...) 契约。
  * 本脚本在【临时副本】上做最小打包适配（不动 vendor 原件，保证上游源码可维护）：
  *   1) 去掉顶层 await（esm-shim 未命中时是空函数）
@@ -15,8 +15,8 @@
  *      —— 打包后 import.meta.url 定位失效；统一到 HZn 设置的 runtime env 路径，保证写入=读取同一文件
  * 然后由 boot-entry.js 导出 startDanmuApiServer / globals / version。
  *
- * 用法：node tools/build-lmentor-boot.js
- * 产物：dist/danmu-boot.cjs  （可注入 lmentor __DANMU_V2_BUNDLE__ 段）
+ * 用法：node tools/build-engine-boot.js
+ * 产物：dist/danmu-boot.cjs  （可注入宿主 __DANMU_V2_BUNDLE__ 段）
  */
 'use strict';
 const fs = require('fs');
@@ -51,7 +51,7 @@ function adapterPatch(serverPath) {
 /**
  * [真机bug修复] 把 handler-factory.js 的动态 import 静态化。
  * 上游用 `await import(['./node-handler', '.js'].join(''))` 这类字符串拼接，
- * esbuild 无法静态解析 → 原样保留为运行时 import → 注入 lmentor 单文件后
+ * esbuild 无法静态解析 → 原样保留为运行时 import → 注入宿主单文件后
  * 相对路径指向 index.js 所在目录，真机上没有 node-handler.js → 改配置报错。
  * 静态 import 可被 esbuild 全部内联进 bundle，彻底消除外部文件依赖。
  */
@@ -185,4 +185,4 @@ function main() {
   console.log('导出:', meta.exports.join(', '));
 }
 
-try { main(); } catch (e) { console.error('[build-lmentor-boot] 失败:', e.message); process.exit(1); }
+try { main(); } catch (e) { console.error('[build-engine-boot] 失败:', e.message); process.exit(1); }

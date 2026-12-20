@@ -37,7 +37,7 @@ jobs:
       - name: 门禁 - 源码无变化则跳过
         id: gate
         run: |
-          HASH=$(find tools/build-lmentor-boot.js vendor/package.json vendor/package-lock.json vendor/danmu_api -type f -print0 | sort -z | xargs -0 sha1sum | sha1sum | awk '{print $1}')
+          HASH=$(find tools/build-engine-boot.js vendor/package.json vendor/package-lock.json vendor/danmu_api -type f -print0 | sort -z | xargs -0 sha1sum | sha1sum | awk '{print $1}')
           echo "content_hash=$HASH" >> "$GITHUB_OUTPUT"
           LAST=""
           if [ -f build_state.json ]; then
@@ -58,7 +58,7 @@ jobs:
 
       - name: 打包压缩引擎（含 md5）
         if: env.SKIP != 'true'
-        run: node tools/build-lmentor-boot.js
+        run: node tools/build-engine-boot.js
 
       - name: 校验产物
         if: env.SKIP != 'true'
