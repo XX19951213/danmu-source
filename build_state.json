@@ -1,7 +1,7 @@
 {
- "content_hash": "8b9a81020d3719359c290c541169c56d258a25f7",
- "upstream_sha": "a1ffa6c",
- "version": "1.22.4",
- "md5": "0b39c15a40b55df6d6f8221f80bf6e89",
- "builtAt": "2026-12-21T03:11:45.099Z"
+ "content_hash": "e706acd1ddcdaf4602a073c965d1171d965bd6e1",
+ "upstream_sha": "81c7bb1",
+ "version": "1.23.0",
+ "md5": "97418c42a3c84d9e67c0f0664a026518",
+ "builtAt": "2026-12-29T12:04:35.610Z"
 }
