@@ -1,7 +1,8 @@
 name: 每日打包弹幕引擎
 
-# 自动跟随上游：每天拉取 huangxd-/danmu_api 最新源码，与仓库当前内容做指纹比对，
+# 自动跟随上游：每天拉取 huangxd-/danmu_api 最新源码和依赖清单，与仓库当前内容做指纹比对，
 # 有变化才构建发布；没变化当天直接跳过（公开仓库 Actions 免费，跳过只为清爽）。
+# 依赖清单随上游自动同步 + npm install 重建，避免上游升级依赖后构建卡住。
 # 插件「Git 打包地址」填 releases/download/latest/danmu-engine.cjs，
 # .md5 地址插件会自动在后面加 .md5，不用填。
 
@@ -31,13 +32,14 @@ jobs:
           git clone --depth 1 https://github.com/huangxd-/danmu_api.git /tmp/upstream
           UP_SHA=$(git -C /tmp/upstream rev-parse --short HEAD)
           rsync -a --delete --exclude='.git' /tmp/upstream/danmu_api/ vendor/danmu_api/
+          cp /tmp/upstream/package.json vendor/package.json
           echo "upstream_sha=$UP_SHA" >> "$GITHUB_OUTPUT"
           echo "上游最新提交: $UP_SHA"
 
       - name: 门禁 - 源码无变化则跳过
         id: gate
         run: |
-          HASH=$(find tools/build-engine-boot.js vendor/package.json vendor/package-lock.json vendor/danmu_api -type f -print0 | sort -z | xargs -0 sha1sum | sha1sum | awk '{print $1}')
+          HASH=$(find tools/build-engine-boot.js vendor/package.json vendor/danmu_api -type f -print0 | sort -z | xargs -0 sha1sum | sha1sum | awk '{print $1}')
           echo "content_hash=$HASH" >> "$GITHUB_OUTPUT"
           LAST=""
           if [ -f build_state.json ]; then
@@ -53,8 +55,9 @@ jobs:
       - name: 安装依赖
         if: env.SKIP != 'true'
         working-directory: vendor
-        # danmu_api 的 postinstall 依赖本地缺失的 scripts/patch-ass.js，跳过脚本
-        run: npm ci --ignore-scripts
+        # 用 npm install 而非 npm ci：上游 package.json 变更后 lock 需要重建，
+        # 且像 danmu_api 的 postinstall 依赖本地缺失的 scripts/patch-ass.js，跳过脚本
+        run: npm install --ignore-scripts --no-audit --no-fund
 
       - name: 打包压缩引擎（含 md5）
         if: env.SKIP != 'true'
@@ -111,11 +114,11 @@ jobs:
         run: |
           git config user.name "XX19951213"
           git config user.email "XX19951213@users.noreply.github.com"
-          git add -A build_state.json vendor/danmu_api
+          git add -A build_state.json vendor/danmu_api vendor/package.json vendor/package-lock.json
           if git diff --cached --quiet; then
             echo "无变化可提交"
           else
-            git commit -m "chore: 同步上游 danmu_api ${{ steps.sync.outputs.upstream_sha }} 并重新打包 [skip ci]"
+            git commit -m "chore: 同步上游 danmu_api ${{ steps.sync.outputs.upstream_sha }} 及依赖并重新打包 [skip ci]"
             git pull --rebase origin main || true
             git push
           fi
